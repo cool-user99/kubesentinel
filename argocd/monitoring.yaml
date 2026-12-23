@@ -29,3 +29,7 @@ spec:
       selfHeal: true
     syncOptions:
       - CreateNamespace=true
+      # Les CRDs de kube-prometheus-stack (Prometheus, Alertmanager...) dépassent la limite
+      # de 256 Ko de l'annotation last-applied-configuration utilisée par le client-side apply.
+      # Le Server-Side Apply ne passe pas par cette annotation.
+      - ServerSideApply=true
