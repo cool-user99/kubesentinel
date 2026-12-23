@@ -166,3 +166,52 @@ mot de passe identique à l'original ; aucun pod redémarré ; ArgoCD `Synced`/`
   automatique, et c'est voulu pour éviter des écrasements accidentels.
 - Chiffrer un secret ne change rien à son contenu : réutiliser la valeur existante lors de
   la migration vers SealedSecrets évite toute interruption de service.
+
+## Phase 5 — Agent de diagnostic IA (lecture seule, LLM local)
+
+**Objectif** : un service (`agent/`) qui collecte le contexte d'un pod (statut, derniers
+logs, événements Kubernetes du namespace) et demande à un LLM un diagnostic en langage
+naturel — sans jamais modifier le cluster (RBAC limité à `get`/`list`/`watch` sur
+`pods`, `pods/log`, `events`, dans le namespace de l'app uniquement).
+
+**Choix d'architecture** :
+- LLM **local via Ollama**, pas d'API externe payante : tourne sur la machine hôte (pas
+  dans le cluster — trop lourd à côté de Prometheus/Grafana/l'app sur ce cluster k3d),
+  accessible depuis le pod via `host.docker.internal` (fonctionne car les nodes k3d sont
+  eux-mêmes des conteneurs Docker Desktop, qui expose cette résolution DNS par défaut).
+- Modèle `llama3.2:3b` (2GB), suffisant pour une inférence CPU sans GPU dédié.
+- Intégré à la CI/CD existante comme un 3e composant (`agent`), même pipeline
+  build→scan Trivy→push GHCR que `api`/`frontend`.
+- Déclenchement manuel (`GET /diagnose/<pod>`) pour cette première version — pas de
+  watcher automatique, plus simple à expliquer et à déboguer.
+
+**Vérifié de bout en bout** : appel sur un pod réel de l'API → contexte collecté
+correctement (statut des conteneurs, événements de scheduling/pull d'image, derniers
+logs) → diagnostic retourné par le LLM en JSON.
+
+**Résultat honnête sur la qualité du diagnostic** : testé sur un pod `Running`/`Ready`
+sans réel problème, le modèle 3B s'est focalisé à tort sur une ligne de log anodine
+(une erreur interne non bloquante de gunicorn, `Control server error: Read-only file
+system`, déjà présente sur chaque démarrage de pod du projet) et en a fait la "cause"
+du problème — alors qu'il n'y avait pas de problème. C'est une limite réelle et attendue
+d'un petit modèle local sans fine-tuning spécifique aux logs Kubernetes, pas un bug de
+l'agent : la collecte de contexte était exacte, l'interprétation du LLM était fausse.
+
+**Incident de latence** : la première inférence a pris **73 secondes** (dont 26s pour
+charger le modèle en mémoire), dépassant le timeout initial de 60s côté agent. Corrigé
+en portant le timeout HTTP à 180s (agent) et le timeout gunicorn à 200s. Les appels
+suivants, modèle déjà chargé, répondent en ~20s.
+
+## Enseignements (Phase 5)
+
+- L'inférence LLM en local sur CPU est lente et variable (modèle à charger en mémoire au
+  premier appel) : les timeouts doivent être dimensionnés en conséquence, très au-dessus
+  de ce qu'on mettrait pour un appel HTTP classique.
+- Un agent IA de diagnostic n'est fiable que sur la qualité de son contexte, pas sur
+  l'interprétation du LLM : un petit modèle local peut collecter les bonnes données et
+  quand même produire une conclusion incorrecte. Pour un usage réel, il faudrait soit un
+  modèle plus gros, soit un prompt qui filtre explicitement le bruit connu (requêtes de
+  health-check, erreurs non bloquantes habituelles) avant de solliciter le LLM.
+- Garder l'agent strictement en lecture seule (RBAC `get`/`list`/`watch`) est d'autant
+  plus justifié que la Phase 5 vient de démontrer qu'un LLM local peut se tromper de
+  diagnostic : laisser un tel agent agir automatiquement sur le cluster serait risqué.
