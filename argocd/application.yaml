@@ -1,0 +1,25 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kubesentinel
+  namespace: argocd
+spec:
+  project: default
+
+  source:
+    repoURL: https://github.com/cool-user99/kubesentinel.git
+    targetRevision: main
+    path: helm/kubesentinel
+    helm:
+      releaseName: kubesentinel
+
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kubesentinel
+
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
