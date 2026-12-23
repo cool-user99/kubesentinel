@@ -1,0 +1,20 @@
+{{- if .Values.agent.enabled }}
+# ServiceMonitor : même principe que api-servicemonitor.yaml. Le label "release: monitoring"
+# est requis car le Prometheus de kube-prometheus-stack ne sélectionne par défaut que les
+# ServiceMonitor qui le portent.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ include "kubesentinel.fullname" . }}-agent
+  labels:
+    {{- include "kubesentinel.labels" (dict "ctx" . "component" "agent") | nindent 4 }}
+    release: monitoring
+spec:
+  selector:
+    matchLabels:
+      {{- include "kubesentinel.selectorLabels" (dict "ctx" . "component" "agent") | nindent 6 }}
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 15s
+{{- end }}

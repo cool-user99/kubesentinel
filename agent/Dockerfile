@@ -14,7 +14,10 @@ RUN groupadd --gid 10001 app \
     && useradd --uid 10001 --gid app --no-create-home --shell /usr/sbin/nologin app
 WORKDIR /app
 COPY --from=builder /opt/venv /opt/venv
-COPY app.py .
+COPY app.py rules.py ./
 USER 10001
 EXPOSE 8080
+# --workers 1 est obligatoire, pas juste un choix de perf : la boucle de détection
+# d'anomalies démarre un thread par import du module (voir app.py). Plusieurs workers
+# dupliqueraient les détections et les appels LLM (coûteux, ~20s chacun).
 CMD ["gunicorn", "--bind", "0.0.0.0:8080", "--workers", "1", "--threads", "4", "--timeout", "200", "--access-logfile", "-", "app:app"]

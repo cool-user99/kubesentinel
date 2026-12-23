@@ -39,6 +39,12 @@ spec:
               value: {{ $agent.ollamaModel | quote }}
             - name: DEFAULT_NAMESPACE
               value: {{ .Release.Namespace | quote }}
+            - name: ANOMALY_DETECTION_ENABLED
+              value: {{ $agent.anomalyDetection.enabled | quote }}
+            - name: ANOMALY_CHECK_INTERVAL_SECONDS
+              value: {{ $agent.anomalyDetection.intervalSeconds | quote }}
+            - name: NOT_READY_THRESHOLD_SECONDS
+              value: {{ $agent.anomalyDetection.notReadyThresholdSeconds | quote }}
           readinessProbe:
             httpGet:
               path: /healthz

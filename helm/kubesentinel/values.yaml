@@ -43,6 +43,12 @@ agent:
   # avec Docker Desktop, car les nodes k3d sont eux-mêmes des conteneurs Docker Desktop.
   ollamaUrl: "http://host.docker.internal:11434"
   ollamaModel: "llama3.2:3b"
+  anomalyDetection:
+    # Phase 7 : boucle de règles (pas de LLM) qui repère CrashLoopBackOff, ImagePullBackOff,
+    # OOMKilled, pod non prêt trop longtemps, hausse des redémarrages (voir agent/rules.py).
+    enabled: true
+    intervalSeconds: 30
+    notReadyThresholdSeconds: 300
   resources:
     requests:
       cpu: 50m
