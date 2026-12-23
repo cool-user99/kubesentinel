@@ -1,0 +1,83 @@
+{{- if .Values.agent.enabled }}
+{{- $agent := .Values.agent }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "kubesentinel.fullname" . }}-agent
+  labels:
+    {{- include "kubesentinel.labels" (dict "ctx" . "component" "agent") | nindent 4 }}
+spec:
+  # Un seul replica : l'agent est un outil de diagnostic appelé manuellement, pas un
+  # service critique à haute dispo.
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "kubesentinel.selectorLabels" (dict "ctx" . "component" "agent") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "kubesentinel.labels" (dict "ctx" . "component" "agent") | nindent 8 }}
+    spec:
+      serviceAccountName: {{ include "kubesentinel.fullname" . }}-agent
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: agent
+          image: "{{ $agent.image.repository }}:{{ $agent.image.tag }}"
+          imagePullPolicy: {{ $agent.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: {{ $agent.containerPort }}
+          env:
+            - name: OLLAMA_URL
+              value: {{ $agent.ollamaUrl | quote }}
+            - name: OLLAMA_MODEL
+              value: {{ $agent.ollamaModel | quote }}
+            - name: DEFAULT_NAMESPACE
+              value: {{ .Release.Namespace | quote }}
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          resources:
+            {{- toYaml $agent.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 32Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "kubesentinel.fullname" . }}-agent
+  labels:
+    {{- include "kubesentinel.labels" (dict "ctx" . "component" "agent") | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "kubesentinel.selectorLabels" (dict "ctx" . "component" "agent") | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ $agent.service.port }}
+      targetPort: http
+{{- end }}

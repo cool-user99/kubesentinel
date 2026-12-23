@@ -22,6 +22,27 @@ api:
     # Crée un ServiceMonitor pour que Prometheus scrape /metrics.
     # Nécessite les CRDs de kube-prometheus-stack (Phase 3) sur le cluster.
     enabled: true
+agent:
+  # Phase 5 : agent de diagnostic IA en lecture seule (voir agent/app.py).
+  enabled: true
+  image:
+    repository: ghcr.io/cool-user99/kubesentinel-agent
+    tag: "sha-b6b7e14"
+    pullPolicy: IfNotPresent
+  containerPort: 8080
+  service:
+    port: 80
+  # Ollama tourne sur la machine hôte (hors cluster) : host.docker.internal fonctionne
+  # avec Docker Desktop, car les nodes k3d sont eux-mêmes des conteneurs Docker Desktop.
+  ollamaUrl: "http://host.docker.internal:11434"
+  ollamaModel: "llama3.2:3b"
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: 250m
+      memory: 256Mi
 frontend:
   replicaCount: 1
   image:

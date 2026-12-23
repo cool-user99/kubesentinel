@@ -1,0 +1,36 @@
+{{- if .Values.agent.enabled }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ include "kubesentinel.fullname" . }}-agent
+  labels:
+    {{- include "kubesentinel.labels" (dict "ctx" . "component" "agent") | nindent 4 }}
+---
+# Lecture seule, limitée au namespace de l'app : l'agent diagnostique, il ne modifie jamais
+# le cluster (pas de create/update/delete, pas de ClusterRole).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "kubesentinel.fullname" . }}-agent
+  labels:
+    {{- include "kubesentinel.labels" (dict "ctx" . "component" "agent") | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "pods/log", "events"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "kubesentinel.fullname" . }}-agent
+  labels:
+    {{- include "kubesentinel.labels" (dict "ctx" . "component" "agent") | nindent 4 }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "kubesentinel.fullname" . }}-agent
+    namespace: {{ .Release.Namespace }}
+roleRef:
+  kind: Role
+  name: {{ include "kubesentinel.fullname" . }}-agent
+  apiGroup: rbac.authorization.k8s.io
+{{- end }}
