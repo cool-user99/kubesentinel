@@ -1,0 +1,26 @@
+{{- if .Values.api.autoscaling.enabled }}
+# HPA basé sur le CPU : scale entre minReplicas et maxReplicas pour maintenir
+# l'utilisation moyenne des pods autour de targetCPUUtilizationPercentage.
+# Incompatible avec un "replicas" fixe sur le Deployment (voir api-deployment.yaml) :
+# le HPA et ArgoCD se disputeraient la valeur sinon (conflit de source de vérité).
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ include "kubesentinel.fullname" . }}-api
+  labels:
+    {{- include "kubesentinel.labels" (dict "ctx" . "component" "api") | nindent 4 }}
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: {{ include "kubesentinel.fullname" . }}-api
+  minReplicas: {{ .Values.api.autoscaling.minReplicas }}
+  maxReplicas: {{ .Values.api.autoscaling.maxReplicas }}
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: {{ .Values.api.autoscaling.targetCPUUtilizationPercentage }}
+{{- end }}

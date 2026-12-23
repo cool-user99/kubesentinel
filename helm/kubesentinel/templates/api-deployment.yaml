@@ -6,7 +6,11 @@ metadata:
   labels:
     {{- include "kubesentinel.labels" (dict "ctx" . "component" "api") | nindent 4 }}
 spec:
+  {{- if not $api.autoscaling.enabled }}
+  # Omis quand le HPA est actif : sinon Helm réécrirait cette valeur à chaque sync
+  # ArgoCD et entrerait en conflit avec le nombre de replicas décidé par le HPA.
   replicas: {{ $api.replicaCount }}
+  {{- end }}
   selector:
     matchLabels:
       {{- include "kubesentinel.selectorLabels" (dict "ctx" . "component" "api") | nindent 6 }}

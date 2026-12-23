@@ -2,7 +2,14 @@
 # Surcharge : helm install ... -f mes-values.yaml  ou  --set api.replicaCount=3
 
 api:
+  # Ignoré si autoscaling.enabled=true (le HPA pilote alors le nombre de replicas).
   replicaCount: 2
+  autoscaling:
+    # Phase 6 : HPA sur métrique CPU (api-hpa.yaml).
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 5
+    targetCPUUtilizationPercentage: 70
   image:
     # Phase 1 : image locale importée dans k3d. Phase 2 : ghcr.io/<user>/kubesentinel-api
     repository: ghcr.io/cool-user99/kubesentinel-api
