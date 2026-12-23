@@ -17,4 +17,4 @@ COPY --from=builder /opt/venv /opt/venv
 COPY app.py .
 USER 10001
 EXPOSE 8080
-CMD ["gunicorn", "--bind", "0.0.0.0:8080", "--workers", "1", "--threads", "4", "--timeout", "90", "--access-logfile", "-", "app:app"]
+CMD ["gunicorn", "--bind", "0.0.0.0:8080", "--workers", "1", "--threads", "4", "--timeout", "200", "--access-logfile", "-", "app:app"]

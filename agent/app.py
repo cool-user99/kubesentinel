@@ -134,7 +134,10 @@ def diagnose(pod_name: str):
         resp = requests.post(
             f"{OLLAMA_URL}/api/generate",
             json={"model": OLLAMA_MODEL, "prompt": prompt, "stream": False},
-            timeout=60,
+            # Inférence CPU sans GPU dédié : lente, surtout au premier appel (chargement
+            # du modèle en mémoire, ~25-30s à lui seul). Le modèle reste ensuite chargé
+            # quelques minutes, les appels suivants sont plus rapides.
+            timeout=180,
         )
         resp.raise_for_status()
         diagnosis = resp.json().get("response", "").strip()
