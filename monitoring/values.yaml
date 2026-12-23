@@ -24,7 +24,13 @@ prometheus:
               storage: 2Gi
 
 grafana:
-  adminPassword: kubesentinel
+  # Phase 8 : mot de passe chiffré avec SealedSecrets (monitoring/secrets/grafana-sealed-secret.yaml),
+  # jamais en clair dans Git. L'ancien mot de passe en clair (présent dans l'historique Git
+  # avant cette phase) est considéré compromis et a été changé, pas réutilisé.
+  admin:
+    existingSecret: kubesentinel-grafana-admin
+    userKey: admin-user
+    passwordKey: admin-password
   # Grafana essaie par défaut de télécharger des plugins (Loki, Jaeger...) depuis grafana.com
   # au démarrage ; sur un cluster local ces appels sortants traînent et font dépasser les
   # probes de démarrage, donc le pod est tué avant d'avoir fini. On désactive : inutile ici.

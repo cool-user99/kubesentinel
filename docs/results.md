@@ -110,8 +110,9 @@ Alertmanager désactivé (non nécessaire pour un cluster de démo), rétention 
 ### Vérification de bout en bout
 
 - ArgoCD `monitoring` : `Synced` / `Healthy`.
-- Grafana accessible (`kubectl port-forward svc/monitoring-grafana 3000:80`, identifiants
-  `admin` / `kubesentinel`) ; dashboards `kubernetes-mixin` auto-provisionnés affichent de
+- Grafana accessible (`kubectl port-forward svc/monitoring-grafana 3000:80`, identifiant
+  `admin` ; mot de passe initial retiré de ce document en Phase 8, voir plus bas) ;
+  dashboards `kubernetes-mixin` auto-provisionnés affichent de
   vraies données (CPU/mémoire par namespace, confirmant même le pic de charge de
   l'installation du stack lui-même).
 - Instrumentation applicative : l'API expose déjà `/metrics` (`prometheus-client`, Flask).
