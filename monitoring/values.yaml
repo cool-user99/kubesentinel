@@ -31,13 +31,16 @@ grafana:
   "grafana.ini":
     plugins:
       preinstall_disabled: true
+  # Grafana 13.x est plus gourmand que les Phase-3 defaults : son moteur de stockage
+  # interne (SQLite, "app platform") sature sous 200m CPU, ce qui fait planter en cascade
+  # tout le reste (timeouts "context deadline exceeded" sur les requêtes API internes).
   resources:
     requests:
-      cpu: 50m
-      memory: 128Mi
-    limits:
-      cpu: 200m
+      cpu: 100m
       memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
   # Exposé via Ingress Traefik, même pattern que le frontend applicatif
   ingress:
     enabled: true
