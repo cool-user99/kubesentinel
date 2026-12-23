@@ -124,14 +124,26 @@ manuelle sur le cluster :
 
 ## Captures d'écran
 
-À placer dans `docs/screenshots/` (non versionnées pour l'instant) :
+**ArgoCD** — `Application`s `Synced`/`Healthy` :
 
-- `argocd.png` — vue ArgoCD des `Application`s `Synced`/`Healthy`
-- `ci.png` — run GitHub Actions vert avec tous les jobs (`lint-chart`, `test-api`,
-  `test-agent`, `build-scan-push`, `update-values`)
-- `grafana.png` — dashboard Kubernetes avec de vraies métriques du cluster
-- `hpa.png` — `kubectl get hpa` / `kubectl get pods` pendant un scale-up
-- `anomaly.png` — `GET /anomalies` retournant une anomalie détectée avec son diagnostic
+![ArgoCD](docs/screenshots/argocd.png)
+
+**CI** — run GitHub Actions vert (`lint-chart`, `test-api`, `test-agent`,
+`build-scan-push`, `update-values`) :
+
+![CI](docs/screenshots/ci.png)
+
+**Grafana** — dashboard Kubernetes avec de vraies métriques du cluster :
+
+![Grafana](docs/screenshots/grafana.png)
+
+**HPA** — scale-up réel sous charge (5/5 pods, `cpu: 171%/70%`) :
+
+![HPA](docs/screenshots/hpa.png)
+
+**Agent IA** — anomalie détectée (`ImagePullBackOff`) avec diagnostic LLM :
+
+![Anomalie détectée](docs/screenshots/anomaly.png)
 
 ## Installation (cluster de démo local)
 
