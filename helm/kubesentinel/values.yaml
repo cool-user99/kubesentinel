@@ -18,6 +18,10 @@ api:
     limits:
       cpu: 250m
       memory: 192Mi
+  metrics:
+    # Crée un ServiceMonitor pour que Prometheus scrape /metrics.
+    # Nécessite les CRDs de kube-prometheus-stack (Phase 3) sur le cluster.
+    enabled: true
 frontend:
   replicaCount: 1
   image:

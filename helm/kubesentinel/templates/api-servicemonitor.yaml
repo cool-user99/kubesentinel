@@ -1,0 +1,21 @@
+{{- if .Values.api.metrics.enabled }}
+# ServiceMonitor : dit au Prometheus de kube-prometheus-stack de scraper /metrics
+# sur le Service de l'API. Le label "release: monitoring" est requis car le
+# Prometheus du stack ne sélectionne par défaut que les ServiceMonitor qui le portent
+# (sécurité : évite de scraper n'importe quoi trouvé dans le cluster).
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ include "kubesentinel.fullname" . }}-api
+  labels:
+    {{- include "kubesentinel.labels" (dict "ctx" . "component" "api") | nindent 4 }}
+    release: monitoring
+spec:
+  selector:
+    matchLabels:
+      {{- include "kubesentinel.selectorLabels" (dict "ctx" . "component" "api") | nindent 6 }}
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 15s
+{{- end }}
