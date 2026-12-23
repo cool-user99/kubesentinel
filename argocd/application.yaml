@@ -6,12 +6,17 @@ metadata:
 spec:
   project: default
 
-  source:
-    repoURL: https://github.com/cool-user99/kubesentinel.git
-    targetRevision: main
-    path: helm/kubesentinel
-    helm:
-      releaseName: kubesentinel
+  sources:
+    - repoURL: https://github.com/cool-user99/kubesentinel.git
+      targetRevision: main
+      path: helm/kubesentinel
+      helm:
+        releaseName: kubesentinel
+    # Manifestes bruts (pour l'instant : le SealedSecret du mot de passe PostgreSQL).
+    # Déchiffré par le contrôleur sealed-secrets en un vrai Secret "kubesentinel-db".
+    - repoURL: https://github.com/cool-user99/kubesentinel.git
+      targetRevision: main
+      path: k8s/security
 
   destination:
     server: https://kubernetes.default.svc
