@@ -25,6 +25,12 @@ prometheus:
 
 grafana:
   adminPassword: kubesentinel
+  # Grafana essaie par défaut de télécharger des plugins (Loki, Jaeger...) depuis grafana.com
+  # au démarrage ; sur un cluster local ces appels sortants traînent et font dépasser les
+  # probes de démarrage, donc le pod est tué avant d'avoir fini. On désactive : inutile ici.
+  "grafana.ini":
+    plugins:
+      preinstall_disabled: true
   resources:
     requests:
       cpu: 50m
