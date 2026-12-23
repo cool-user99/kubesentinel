@@ -237,6 +237,63 @@ suivants, modèle déjà chargé, répondent en ~20s.
   plus justifié que la Phase 5 vient de démontrer qu'un LLM local peut se tromper de
   diagnostic : laisser un tel agent agir automatiquement sur le cluster serait risqué.
 
+## Phase 6 — Autoscaling (HPA)
+
+**Objectif** : scaler automatiquement l'API sous charge, sans jamais entrer en conflit
+avec ArgoCD (`selfHeal: true`).
+
+**Mise en œuvre** :
+- `HorizontalPodAutoscaler` (`autoscaling/v2`) ciblant le CPU à 70% d'utilisation,
+  2 à 5 replicas, activable via `api.autoscaling.enabled`.
+- `api-deployment.yaml` n'écrit `replicas` que si l'autoscaling est **désactivé** — sinon
+  Helm réécrirait cette valeur à chaque sync ArgoCD et entrerait en conflit avec le nombre
+  de replicas décidé par le HPA. Validé par `helm template` dans les deux configurations
+  (HPA présent sans `replicas` / HPA absent avec `replicas: 2`).
+- Script de charge reproductible : `tests/load/api-items-load.js` (k6), ciblant
+  `GET /api/items` (requête PostgreSQL réelle) via l'Ingress, 20→50 VUs sur 4 minutes.
+
+**Résultats mesurés** (exécution réelle du 2026-12-23, horodatage UTC) :
+
+| Événement | Heure | Délai |
+|---|---|---|
+| Repos (2 pods, CPU 4%/70%) | 22:07:48 | — |
+| CPU dépasse 70% | 22:08:06 | +18s |
+| Scale-up complet (2 → 5 pods) | 22:08:42 | **+54s** depuis le début de la charge |
+| Charge soutenue (5 pods, CPU 150-420%) | 22:08:42 → 22:12:24 | ~3min42 |
+| Fin de charge (k6 terminé, CPU retombe à 3%) | 22:12:33 | — |
+| Début du scale-down | 22:17:04 | **+4min31** depuis la fin de charge (fenêtre de stabilisation HPA par défaut, 5 min) |
+| Scale-down complet (5 → 2 pods) | 22:17:30 | **+26s** une fois déclenché |
+
+**ArgoCD `kubesentinel` est resté `Synced` en continu** pendant toute la montée en charge
+(seulement `Progressing` passager, statut de santé normal pendant la création de pods, pas
+une dérive Git) — confirme que l'omission conditionnelle de `replicas` évite le conflit.
+
+**Résultats k6** (4 minutes, pic à 50 VUs) :
+
+| Métrique | Valeur |
+|---|---|
+| Requêtes totales | 15 466 |
+| Taux d'erreur | 0.00% (0/15 466) |
+| Checks réussis | 100.00% |
+| Latence moyenne | 370.59 ms |
+| Latence médiane | 301.89 ms |
+| p90 | 704.71 ms |
+| p95 | 947.50 ms |
+| Latence max | 2.09 s |
+
+## Enseignements (Phase 6)
+
+- Le CPU réellement consommé sous charge (jusqu'à 422%, soit ~4.2 cœurs cumulés sur 5 pods)
+  a largement dépassé le seuil de déclenchement (70% de la `request` de 50m par pod) : le
+  scale-up a donc été quasi immédiat, pas un cas limite.
+- Le scale-down est volontairement plus lent que le scale-up (26s une fois déclenché, mais
+  ~4min30 d'attente avant déclenchement) : c'est le comportement par défaut de Kubernetes
+  (`stabilizationWindowSeconds`), pour éviter un flapping si la charge est intermittente.
+  Mesuré ici, pas supposé.
+- Rendre `replicas` conditionnel dans le template est la seule façon propre de faire
+  cohabiter un Deployment géré par GitOps (ArgoCD) et un HPA qui modifie ce même champ en
+  dehors de Git : sans ça, `selfHeal: true` écraserait le travail du HPA à chaque sync.
+
 ## Conclusion
 
 Le projet s'arrête ici après 5 phases : application 3-tiers (Angular/Flask/PostgreSQL),
