@@ -83,7 +83,7 @@ Annulation du changement précédent avec `git revert` (nouveau commit, historiq
 préservé) + push. ArgoCD a détecté la dérive et redéployé l'état antérieur automatiquement,
 confirmant que Git reste la seule source de vérité du cluster.
 
-## Enseignements
+## Enseignements (Phases 1-2)
 
 - Un gate de sécurité automatisé n'est utile que s'il est **bloquant** : le scan non
   bloquant seul aurait laissé passer les 4 CVE nginx de décembre.
@@ -91,3 +91,48 @@ confirmant que Git reste la seule source de vérité du cluster.
   suffit pas toujours, il faut vérifier les contraintes (`/etc/apk/world` sous Alpine).
 - Avec `selfHeal: true`, tout changement doit passer par Git : un rollback ou un correctif
   fait directement sur le cluster serait automatiquement annulé par ArgoCD.
+
+## Phase 3 — Monitoring (Prometheus / Grafana)
+
+Déployé via une seconde `Application` ArgoCD (`argocd/monitoring.yaml`), en multi-source :
+le chart `kube-prometheus-stack` (dépôt Helm `prometheus-community`) combiné aux valeurs
+personnalisées `monitoring/values.yaml` de ce dépôt (alias `$values`). Namespace `monitoring`,
+Alertmanager désactivé (non nécessaire pour un cluster de démo), rétention Prometheus 2j.
+
+### Trois incidents réels, résolus en diagnostiquant les logs des composants
+
+| # | Symptôme | Cause racine | Correction |
+|---|---|---|---|
+| 1 | `SyncFailed` sur les CRDs (`prometheuses`, `alertmanagers`...) | Les CRDs du chart dépassent la limite de 262 144 octets de l'annotation `last-applied-configuration` utilisée par le client-side apply | `syncOptions: [ServerSideApply=true]` — mais l'`operation` de sync en cours avait mis en cache les anciennes options ; il a fallu la vider (`kubectl patch application ... -p '{"operation":null}'`) pour forcer une relecture du spec |
+| 2 | Pod Grafana en crash-loop (tué par le liveness probe) | Grafana 13.x tente de télécharger des plugins par défaut depuis grafana.com au démarrage ; sur ce cluster l'egress est trop lent, le démarrage dépasse le délai du probe | `"grafana.ini": { plugins: { preinstall_disabled: true } }` dans `monitoring/values.yaml` |
+| 3 | `Prometheus` CR `Synced` mais aucun pod/StatefulSet créé | prometheus-operator vérifie l'existence des CRDs **uniquement à son démarrage** et met le résultat en cache ; il avait démarré avant la correction de l'incident 1 et n'a jamais revérifié | `kubectl rollout restart deployment monitoring-kube-prometheus-operator` |
+
+### Vérification de bout en bout
+
+- ArgoCD `monitoring` : `Synced` / `Healthy`.
+- Grafana accessible (`kubectl port-forward svc/monitoring-grafana 3000:80`, identifiants
+  `admin` / `kubesentinel`) ; dashboards `kubernetes-mixin` auto-provisionnés affichent de
+  vraies données (CPU/mémoire par namespace, confirmant même le pic de charge de
+  l'installation du stack lui-même).
+- Instrumentation applicative : l'API expose déjà `/metrics` (`prometheus-client`, Flask).
+  Ajout d'un `ServiceMonitor` custom dans le chart `helm/kubesentinel`
+  (`templates/api-servicemonitor.yaml`, activé par `api.metrics.enabled: true`), labellisé
+  `release: monitoring` (requis : ce Prometheus ne sélectionne par défaut que les
+  `ServiceMonitor` portant ce label). Confirmé dans l'API de Prometheus : les deux pods de
+  l'API apparaissent avec `health:"up"`, scrapés toutes les 15s.
+- Comme pour l'app principale, ce `ServiceMonitor` est géré par Git/ArgoCD : un push seul
+  n'est repris qu'au prochain cycle de polling (~3 min) ; `argocd.argoproj.io/refresh=hard`
+  force une resynchronisation immédiate pour une démo.
+
+## Enseignements (Phase 3)
+
+- Un opérateur Kubernetes qui vérifie des pré-requis (CRDs) seulement à son démarrage peut
+  rester bloqué indéfiniment si ces pré-requis changent après coup : un simple
+  `rollout restart` suffit à le faire revérifier, mais il faut savoir le diagnostiquer dans
+  les logs plutôt que supposer qu'un objet `Synced` est forcément fonctionnel.
+- Le Server-Side Apply n'est pas qu'une option parmi d'autres pour ArgoCD : certains CRDs
+  volumineux (ex. l'écosystème Prometheus Operator) ne peuvent tout simplement pas être
+  appliqués en client-side.
+- Une `Application` ArgoCD en cours de synchronisation fige ses `syncOptions` au moment où
+  l'opération démarre ; changer le spec pendant qu'une sync est en cours ne suffit pas
+  toujours, il faut parfois vider `.operation` pour forcer une relecture.
