@@ -1,0 +1,40 @@
+# Valeurs minimales pour kube-prometheus-stack sur un cluster de portfolio (k3d, une seule node).
+# On désactive Alertmanager (pas de notifications à configurer pour une démo) et on réduit
+# la rétention/le stockage pour rester léger sur un poste de dev.
+
+alertmanager:
+  enabled: false
+
+prometheus:
+  prometheusSpec:
+    retention: 2d
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 2Gi
+
+grafana:
+  adminPassword: kubesentinel
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: 200m
+      memory: 256Mi
+  # Exposé via Ingress Traefik, même pattern que le frontend applicatif
+  ingress:
+    enabled: true
+    ingressClassName: traefik
+    hosts:
+      - grafana.localhost
