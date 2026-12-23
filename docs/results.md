@@ -136,3 +136,33 @@ Alertmanager désactivé (non nécessaire pour un cluster de démo), rétention 
 - Une `Application` ArgoCD en cours de synchronisation fige ses `syncOptions` au moment où
   l'opération démarre ; changer le spec pendant qu'une sync est en cours ne suffit pas
   toujours, il faut parfois vider `.operation` pour forcer une relecture.
+
+## Phase 4 — Sécurité : secrets chiffrés avec SealedSecrets
+
+**Problème** : le mot de passe PostgreSQL (`Secret kubesentinel-db`) avait été créé
+manuellement avec `kubectl` en Phase 1 — absent de Git, contrairement au reste du cluster.
+
+**Solution** : contrôleur Bitnami `sealed-secrets` (chart `2.22.0`) installé via une
+nouvelle `Application` ArgoCD (`argocd/sealed-secrets.yaml`, namespace `kube-system`).
+Le mot de passe existant a été chiffré avec `kubeseal` (clé publique du contrôleur) en un
+`SealedSecret` versionné (`k8s/security/db-sealed-secret.yaml`), illisible sans la clé
+privée que seul le contrôleur possède. Ajouté comme deuxième source de l'`Application`
+`kubesentinel` (`argocd/application.yaml` passé de `source` à `sources`).
+
+**Incident** : le contrôleur a refusé de prendre en charge le `Secret` existant
+(`"already exists and is not managed by SealedSecret"`) — protection volontaire contre
+l'écrasement accidentel d'un secret non lié. Résolu en supprimant l'ancien `Secret` manuel ;
+comme le mot de passe chiffré était identique à l'original, aucune coupure de service.
+Le contrôleur n'ayant pas réagi immédiatement à la suppression (il ne surveille pas en
+continu la disparition de sa cible), un `rollout restart` a forcé la réconciliation.
+
+**Vérifié** : `ownerReferences` du `Secret` recréé pointe vers l'objet `SealedSecret` ;
+mot de passe identique à l'original ; aucun pod redémarré ; ArgoCD `Synced`/`Healthy`.
+
+## Enseignements (Phase 4)
+
+- Un `Secret` créé hors GitOps (`kubectl create` manuel) doit être explicitement "libéré"
+  (supprimé) avant qu'un contrôleur de secrets puisse en prendre possession — ce n'est pas
+  automatique, et c'est voulu pour éviter des écrasements accidentels.
+- Chiffrer un secret ne change rien à son contenu : réutiliser la valeur existante lors de
+  la migration vers SealedSecrets évite toute interruption de service.
