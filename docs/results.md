@@ -124,6 +124,27 @@ Alertmanager désactivé (non nécessaire pour un cluster de démo), rétention 
   n'est repris qu'au prochain cycle de polling (~3 min) ; `argocd.argoproj.io/refresh=hard`
   force une resynchronisation immédiate pour une démo.
 
+### Incident tardif : Grafana sous-dimensionné (observé en Phase 5)
+
+Plusieurs jours après la mise en place de la Phase 3, l'UI Grafana est devenue inutilisable
+(timeouts en cascade, dashboards ne chargeant plus, 8 redémarrages). Diagnostic via les
+logs du pod : des centaines d'erreurs `context deadline exceeded` sur les requêtes internes
+de Grafana (son moteur de stockage interne, SQLite, utilisé par son "app platform" depuis
+la 13.x). `kubectl top pod` a montré la vraie cause : **203m CPU utilisés contre une limite
+de 200m**, et **421Mi de mémoire contre une limite de 256Mi** — un throttling CPU sévère qui
+ralentissait chaque requête SQLite de quelques millisecondes à plusieurs dizaines de
+secondes, en cascade sur toute l'interface.
+
+**Correction** : limites remontées à 500m CPU / 512Mi mémoire dans `monitoring/values.yaml`.
+Résultat immédiat : `3/3 Running`, 0 redémarrage, CPU retombé à 10m au repos.
+
+**Enseignement** : les limites de ressources fixées en Phase 3 avaient été choisies "à
+vue de nez" pour un cluster de démo, sans mesure réelle de la charge. Un simple
+`kubectl top pod` aurait révélé le sous-dimensionnement bien avant que ça devienne
+bloquant — un rappel que des limites trop basses sont aussi dangereuses qu'absentes :
+elles ne font pas juste ralentir un pod, elles peuvent le rendre complètement inutilisable
+par throttling en cascade.
+
 ## Enseignements (Phase 3)
 
 - Un opérateur Kubernetes qui vérifie des pré-requis (CRDs) seulement à son démarrage peut
@@ -215,3 +236,18 @@ suivants, modèle déjà chargé, répondent en ~20s.
 - Garder l'agent strictement en lecture seule (RBAC `get`/`list`/`watch`) est d'autant
   plus justifié que la Phase 5 vient de démontrer qu'un LLM local peut se tromper de
   diagnostic : laisser un tel agent agir automatiquement sur le cluster serait risqué.
+
+## Conclusion
+
+Le projet s'arrête ici après 5 phases : application 3-tiers (Angular/Flask/PostgreSQL),
+CI/CD avec gate de sécurité bloquant, GitOps avec ArgoCD, monitoring Prometheus/Grafana,
+secrets chiffrés avec SealedSecrets, et un agent de diagnostic IA en lecture seule propulsé
+par un LLM local. Une Phase 6 (tests de charge) avait été envisagée mais n'a pas été jugée
+nécessaire pour les objectifs du projet.
+
+Le fil conducteur de ce document n'est pas "tout a marché du premier coup" : chaque phase a
+rencontré au moins un incident réel (CVE découvertes en production, limites d'annotations
+Kubernetes, opérateurs qui ne revérifient pas leurs pré-requis, ressources sous-dimensionnées,
+limites d'un petit LLM local), diagnostiqué à partir des logs et corrigé en suivant le
+principe GitOps : toute correction passe par un commit Git, jamais par une modification
+manuelle du cluster.
