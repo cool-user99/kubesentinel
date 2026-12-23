@@ -13,7 +13,7 @@ api:
   image:
     # Phase 1 : image locale importée dans k3d. Phase 2 : ghcr.io/<user>/kubesentinel-api
     repository: ghcr.io/cool-user99/kubesentinel-api
-    tag: "sha-e5bc054"
+    tag: "sha-61da1bb"
     pullPolicy: IfNotPresent
   containerPort: 8000
   service:
@@ -34,7 +34,7 @@ agent:
   enabled: true
   image:
     repository: ghcr.io/cool-user99/kubesentinel-agent
-    tag: "sha-e5bc054"
+    tag: "sha-61da1bb"
     pullPolicy: IfNotPresent
   containerPort: 8080
   service:
@@ -54,7 +54,7 @@ frontend:
   replicaCount: 1
   image:
     repository: ghcr.io/cool-user99/kubesentinel-frontend
-    tag: "sha-e5bc054"
+    tag: "sha-61da1bb"
     pullPolicy: IfNotPresent
   containerPort: 8080
   service:
